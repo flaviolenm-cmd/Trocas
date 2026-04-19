@@ -26,6 +26,7 @@
           <h1>Trocas Ultracell</h1>
         </div>
         <div class="hero-actions">
+          <button type="button" class="icon-button admin-entry" data-action="open-admin" aria-label="Abrir área ADM" title="Abrir área ADM">ADM</button>
           <button type="button" class="button button-ghost" id="toggle-banner-info" aria-pressed="true">Mostrar informações</button>
           <button type="button" class="button button-secondary" data-action="export-backup">Exportar backup</button>
           <label class="button button-secondary file-button">
@@ -129,6 +130,20 @@
           </div>
         </div>
         <div id="completed-content"></div>
+      </section>
+
+      <section id="view-admin" class="view" aria-labelledby="admin-title">
+        <div class="section-heading">
+          <div>
+            <p class="section-kicker">Área interna</p>
+            <h2 id="admin-title">Painel ADM</h2>
+          </div>
+          <div class="section-actions">
+            <button type="button" class="button button-secondary" data-action="go-menu">Voltar ao menu</button>
+            <button type="button" class="button button-ghost" data-action="lock-admin">Bloquear ADM</button>
+          </div>
+        </div>
+        <div id="admin-content"></div>
       </section>
     </main>
 

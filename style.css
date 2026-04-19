@@ -689,3 +689,145 @@ select:focus {
     width: 100%;
   }
 }
+
+
+/* --- ADM --- */
+.admin-entry {
+  min-width: 52px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255,255,255,0.18);
+  background: rgba(255,255,255,0.06);
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.admin-entry:hover {
+  background: rgba(255,255,255,0.12);
+}
+
+.admin-grid {
+  display: grid;
+  gap: 18px;
+}
+
+.admin-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.admin-mini-list {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.admin-mini-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: rgba(255,255,255,0.04);
+}
+
+.admin-mini-item strong {
+  font-size: 0.96rem;
+}
+
+.admin-mini-item span {
+  color: var(--text-soft);
+  font-size: 0.92rem;
+}
+
+.admin-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.admin-actions-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.badge-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: rgba(93,216,255,0.08);
+  border: 1px solid rgba(93,216,255,0.18);
+  color: var(--text);
+  font-size: 0.88rem;
+}
+
+.password-hint {
+  margin-top: 10px;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+
+@media (max-width: 860px) {
+  .admin-grid-2,
+  .admin-actions-grid,
+  .admin-stat-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.pending-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  padding: 6px 10px;
+  font-size: 0.8rem;
+  border: 1px solid rgba(242,185,75,0.28);
+  background: rgba(242,185,75,0.1);
+  color: #ffd68a;
+}
+
+.warning-inline,
+.success-inline {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  font-size: 0.92rem;
+}
+
+.warning-inline {
+  border: 1px solid rgba(242,185,75,0.26);
+  background: rgba(242,185,75,0.08);
+  color: #ffd68a;
+}
+
+.success-inline {
+  border: 1px solid rgba(89,210,109,0.24);
+  background: rgba(89,210,109,0.08);
+  color: #97ef9f;
+}
+
+.nested-trade-card {
+  margin-top: 14px;
+}
+
+.compact-table-wrap {
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+
+.cost-grid-single {
+  grid-template-columns: 1fr;
+}
+
+.cost-input {
+  min-height: 42px;
+}
