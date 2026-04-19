@@ -1,6 +1,5 @@
-const STORAGE_KEY = 'trocas-ultracell-state-v4';
-const RESET_PASSWORD = '519824';
-const ADMIN_PASSWORD = '519824';
+const CACHE_KEY = 'trocas-ultracell-cloudflare-cache-v1';
+const API_BASE = '/api';
 const BRANDS = ['Samsung', 'Motorola', 'LG', 'Xiaomi', 'iPhone', 'Realme'];
 
 const initialState = {
@@ -17,12 +16,20 @@ const initialState = {
   completed: []
 };
 
-let state = loadState();
+const cachedEnvelope = loadCachedEnvelope();
+let state = cachedEnvelope.state;
+let revision = cachedEnvelope.revision;
 let isAdminUnlocked = false;
+let syncTimer = null;
+let syncInFlight = false;
+let needsResync = false;
+let hasBootstrapped = false;
+let lastSyncErrorAt = 0;
 
 const els = {
   banner: document.querySelector('.hero-banner'),
   toggleBannerButton: document.getElementById('toggle-banner-info'),
+  syncStatus: document.getElementById('sync-status'),
   heroStats: document.getElementById('hero-stats'),
   menuGrid: document.getElementById('menu-grid'),
   menuPanels: document.getElementById('menu-panels'),
@@ -43,9 +50,13 @@ const els = {
 
 init();
 
-function init() {
+async function init() {
   if (state.activeView === 'admin') state.activeView = 'menu';
   bindGlobalEvents();
+  renderAll();
+  updateSyncStatus('Carregando nuvem...', 'pending');
+  await loadRemoteState();
+  hasBootstrapped = true;
   renderAll();
 }
 
@@ -62,6 +73,16 @@ function bindGlobalEvents() {
   if (els.toggleBannerButton) {
     els.toggleBannerButton.addEventListener('click', toggleBanner);
   }
+
+  window.addEventListener('online', async () => {
+    updateSyncStatus('Conexão restaurada', 'pending');
+    await loadRemoteState();
+    scheduleSync(150);
+  });
+
+  window.addEventListener('offline', () => {
+    updateSyncStatus('Sem internet', 'warning');
+  });
 }
 
 function handleClick(event) {
@@ -193,7 +214,7 @@ function renderBanner() {
   els.banner?.classList.toggle('banner-collapsed', state.bannerCollapsed);
   if (els.toggleBannerButton) {
     els.toggleBannerButton.textContent = state.bannerCollapsed ? 'Mostrar informações' : 'Ocultar informações';
-    els.toggleBannerButton.setAttribute('aria-pressed', String(state.bannerCollapsed));
+    els.toggleBannerButton.setAttribute('aria-pressed', String(!state.bannerCollapsed));
   }
 }
 
@@ -987,7 +1008,7 @@ function deleteTrade(bucket, id) {
 }
 
 function exportBackup() {
-  const payload = JSON.stringify(state, null, 2);
+  const payload = JSON.stringify({ revision, state }, null, 2);
   const blob = new Blob([payload], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -1006,7 +1027,8 @@ function importBackup(event) {
   reader.onload = () => {
     try {
       const parsed = JSON.parse(String(reader.result));
-      state = sanitizeImportedState(parsed);
+      state = sanitizeImportedState(parsed?.state ?? parsed);
+      if (typeof parsed?.revision === 'number') revision = parsed.revision;
       persist();
       renderAll();
       toast('Backup importado com sucesso.', 'success');
@@ -1082,19 +1104,21 @@ function openResetModal() {
   });
 }
 
-function confirmReset() {
+async function confirmReset() {
   const password = document.getElementById('reset-password-input')?.value || '';
-  if (password !== RESET_PASSWORD) {
-    toast('Senha incorreta. Nenhuma informação foi apagada.', 'error');
-    return;
+  try {
+    const data = await apiPost('/reset', { password });
+    state = sanitizeImportedState(data.state);
+    revision = Number(data.revision || 0);
+    isAdminUnlocked = false;
+    cacheEnvelope();
+    renderAll();
+    closeModal();
+    updateSyncStatus('Sincronizado', 'success');
+    toast('Todas as informações foram zeradas.', 'success');
+  } catch (error) {
+    toast(error.message || 'Falha ao zerar as informações.', 'error');
   }
-
-  state = structuredClone(initialState);
-  isAdminUnlocked = false;
-  persist();
-  renderAll();
-  closeModal();
-  toast('Todas as informações foram zeradas.', 'success');
 }
 
 function openAdminGate() {
@@ -1118,18 +1142,18 @@ function openAdminGate() {
   });
 }
 
-function confirmAdminLogin() {
+async function confirmAdminLogin() {
   const password = document.getElementById('admin-password-input')?.value || '';
-  if (password !== ADMIN_PASSWORD) {
-    toast('Senha ADM incorreta.', 'error');
-    return;
+  try {
+    await apiPost('/auth/verify', { password, scope: 'admin' });
+    isAdminUnlocked = true;
+    closeModal();
+    renderAdminView();
+    preserveScroll(() => showView('admin'));
+    toast('Painel ADM liberado.', 'success');
+  } catch (error) {
+    toast(error.message || 'Senha ADM incorreta.', 'error');
   }
-
-  isAdminUnlocked = true;
-  closeModal();
-  renderAdminView();
-  preserveScroll(() => showView('admin'));
-  toast('Painel ADM liberado.', 'success');
 }
 
 function lockAdmin() {
@@ -1143,6 +1167,7 @@ function lockAdmin() {
 function downloadAdminReport() {
   const report = {
     generatedAt: new Date().toISOString(),
+    revision,
     totals: {
       suppliers: getUniqueSuppliers().length,
       lists: getAllTrades().length,
@@ -1201,16 +1226,143 @@ function toast(message, type = 'success') {
 }
 
 function persist() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  cacheEnvelope();
+  if (!hasBootstrapped) return;
+  scheduleSync();
 }
 
-function loadState() {
+function scheduleSync(delay = 450) {
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => {
+    syncState();
+  }, delay);
+}
+
+async function loadRemoteState(showFailureToast = false) {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return structuredClone(initialState);
-    return sanitizeImportedState(JSON.parse(raw));
+    const data = await apiGet('/state');
+    state = sanitizeImportedState(data.state);
+    revision = Number(data.revision || 0);
+    cacheEnvelope();
+    updateSyncStatus('Sincronizado', 'success');
+    return true;
+  } catch (error) {
+    cacheEnvelope();
+    updateSyncStatus(navigator.onLine ? 'Sem sincronizar' : 'Sem internet', 'warning');
+    if (showFailureToast) {
+      toast(error.message || 'Não consegui carregar a versão online.', 'error');
+    }
+    return false;
+  }
+}
+
+async function syncState() {
+  if (syncInFlight) {
+    needsResync = true;
+    return;
+  }
+
+  syncInFlight = true;
+  updateSyncStatus('Sincronizando...', 'pending');
+  const payload = structuredClone(state);
+  const expectedRevision = revision;
+
+  try {
+    const data = await apiPost('/state', { state: payload, revision: expectedRevision });
+    revision = Number(data.revision || expectedRevision + 1);
+    cacheEnvelope();
+    updateSyncStatus('Sincronizado', 'success');
+  } catch (error) {
+    if (error.status === 409) {
+      await loadRemoteState(false);
+      toast('A versão online foi alterada em outro acesso. Recarreguei os dados mais recentes.', 'error');
+    } else {
+      updateSyncStatus(navigator.onLine ? 'Sem sincronizar' : 'Sem internet', 'warning');
+      if (Date.now() - lastSyncErrorAt > 15000) {
+        toast('Não consegui sincronizar agora. Seus dados ficaram salvos no navegador e serão reenviados depois.', 'error');
+        lastSyncErrorAt = Date.now();
+      }
+    }
+  } finally {
+    syncInFlight = false;
+    if (needsResync) {
+      needsResync = false;
+      scheduleSync(120);
+    }
+  }
+}
+
+function cacheEnvelope() {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ state, revision }));
   } catch {
-    return structuredClone(initialState);
+    // ignora falhas de cache local
+  }
+}
+
+function loadCachedEnvelope() {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    if (!raw) {
+      return { state: structuredClone(initialState), revision: 0 };
+    }
+    const parsed = JSON.parse(raw);
+    return {
+      state: sanitizeImportedState(parsed?.state ?? parsed),
+      revision: Number(parsed?.revision || 0)
+    };
+  } catch {
+    return { state: structuredClone(initialState), revision: 0 };
+  }
+}
+
+function updateSyncStatus(text, tone = 'pending') {
+  if (!els.syncStatus) return;
+  els.syncStatus.textContent = text;
+  els.syncStatus.classList.remove('sync-pending', 'sync-success', 'sync-warning');
+  els.syncStatus.classList.add(`sync-${tone}`);
+}
+
+async function apiGet(path) {
+  const response = await fetch(`${API_BASE}${path}`, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+    cache: 'no-store'
+  });
+
+  const data = await readJsonSafely(response);
+  if (!response.ok) {
+    const error = new Error(data?.error || 'Falha ao consultar a API.');
+    error.status = response.status;
+    throw error;
+  }
+  return data;
+}
+
+async function apiPost(path, payload) {
+  const response = await fetch(`${API_BASE}${path}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json'
+    },
+    body: JSON.stringify(payload)
+  });
+
+  const data = await readJsonSafely(response);
+  if (!response.ok) {
+    const error = new Error(data?.error || 'Falha ao enviar dados para a API.');
+    error.status = response.status;
+    throw error;
+  }
+  return data;
+}
+
+async function readJsonSafely(response) {
+  try {
+    return await response.json();
+  } catch {
+    return null;
   }
 }
 
@@ -1292,7 +1444,7 @@ function getAllItems() {
 }
 
 function getUniqueSuppliers() {
-  return Array.from(new Set(getAllTrades().map(trade => trade.supplier).filter(Boolean).map(normalize)));
+  return Array.from(new Set(getAllTrades().map(trade => trade.supplier?.trim()).filter(Boolean)));
 }
 
 function getTopSuppliers(limit = 5) {

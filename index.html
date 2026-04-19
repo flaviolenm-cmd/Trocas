@@ -28,6 +28,7 @@
         <div class="hero-actions">
           <button type="button" class="icon-button admin-entry" data-action="open-admin" aria-label="Abrir área ADM" title="Abrir área ADM">ADM</button>
           <button type="button" class="button button-ghost" id="toggle-banner-info" aria-pressed="true">Mostrar informações</button>
+          <span id="sync-status" class="small-chip sync-chip sync-pending">Carregando nuvem...</span>
           <button type="button" class="button button-secondary" data-action="export-backup">Exportar backup</button>
           <label class="button button-secondary file-button">
             <span>Importar backup</span>
@@ -42,7 +43,7 @@
           </p>
           <div class="hero-note">
             <span class="status-dot"></span>
-            Persistência local automática com LocalStorage
+            Persistência online com Cloudflare D1
           </div>
         </div>
         <div id="hero-stats" class="hero-stats"></div>

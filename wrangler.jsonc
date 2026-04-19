@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "trocas-ultracell-cloudflare",
+  "compatibility_date": "2026-04-19",
+  "pages_build_output_dir": ".",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "trocas-ultracell",
+      "database_id": "COLE_AQUI_O_DATABASE_ID"
+    }
+  ]
+}

@@ -831,3 +831,14 @@ select:focus {
 .cost-input {
   min-height: 42px;
 }
+
+
+/* Cloudflare sync status */
+.sync-chip { align-self: center; }
+.sync-pending { border-color: rgba(242,185,75,0.35); color: #ffe08a; }
+.sync-success { border-color: rgba(89,210,109,0.35); color: #95ef9a; }
+.sync-warning { border-color: rgba(255,77,87,0.28); color: #ff9ea4; }
+
+@media (max-width: 720px) {
+  .sync-chip { width: fit-content; }
+}
